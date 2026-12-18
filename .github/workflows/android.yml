@@ -1,4 +1,4 @@
-name: Build Android Release APK from ZIP
+name: Build MyBrowser ARM64 Release APK
 
 on:
   push:
@@ -12,10 +12,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract MyBrowser_v28.zip
+      - name: Find and extract latest MyBrowser ZIP
         run: |
+          ZIP_FILE=$(ls -1 MyBrowser_v*.zip 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No MyBrowser_v*.zip found in repository root."
+            exit 1
+          fi
+          VERSION=$(echo "$ZIP_FILE" | sed -E 's/.*_v([0-9]+)\.zip/\1/')
+          echo "ZIP_FILE=$ZIP_FILE" >> $GITHUB_ENV
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "Extracting $ZIP_FILE (v$VERSION)..."
           mkdir -p extracted
-          unzip -o MyBrowser_v28.zip -d extracted
+          unzip -q -o "$ZIP_FILE" -d extracted
           PROJECT_DIR=$(dirname "$(find extracted -name 'settings.gradle.kts' | head -n 1)")
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
@@ -25,17 +34,22 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build Release APK
+      - name: Build ARM64 Release APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyBrowser-v28-arm64-release-apk
+          name: MyBrowser-v${{ env.VERSION }}-arm64-release-apk
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
